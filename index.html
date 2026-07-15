@@ -1,0 +1,509 @@
+<title>お休みカレンダーメーカー</title>
+<style>
+  :root{
+    --bg:#FFF7F2; --card:#FFFFFF; --ink:#463A3F; --muted:#93818A;
+    --accent:#E8447A; --accent-soft:#FFE3ED; --blue:#3B7FD4;
+    --line:#F2DFE6; --btn-ink:#FFFFFF;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#221C1F; --card:#2E2629; --ink:#F3E6EC; --muted:#B79FA9;
+      --accent:#F06898; --accent-soft:#4A2735; --blue:#6FA8E8; --line:#453740;
+    }
+  }
+  :root[data-theme="light"]{
+    --bg:#FFF7F2; --card:#FFFFFF; --ink:#463A3F; --muted:#93818A;
+    --accent:#E8447A; --accent-soft:#FFE3ED; --blue:#3B7FD4; --line:#F2DFE6;
+  }
+  :root[data-theme="dark"]{
+    --bg:#221C1F; --card:#2E2629; --ink:#F3E6EC; --muted:#B79FA9;
+    --accent:#F06898; --accent-soft:#4A2735; --blue:#6FA8E8; --line:#453740;
+  }
+  html,body{background:var(--bg);}
+  body{
+    font-family:"Hiragino Maru Gothic ProN","Hiragino Kaku Gothic ProN","BIZ UDPGothic","Yu Gothic",sans-serif;
+    color:var(--ink); margin:0; -webkit-tap-highlight-color:transparent;
+  }
+  .wrap{max-width:480px; margin:0 auto; padding:16px 16px 48px; display:flex; flex-direction:column; gap:14px;}
+  h1{font-size:20px; margin:6px 0 0; text-align:center; letter-spacing:.04em;}
+  h1 small{display:block; font-size:12px; color:var(--muted); font-weight:normal; margin-top:4px; letter-spacing:.12em;}
+  .card{background:var(--card); border-radius:18px; padding:14px; box-shadow:0 2px 10px rgba(120,60,90,.08);}
+  .card h2{font-size:13px; color:var(--muted); margin:0 0 10px; letter-spacing:.1em;}
+  .monthnav{display:flex; align-items:center; justify-content:space-between; gap:8px;}
+  .monthnav button{
+    width:48px; height:48px; border-radius:14px; border:none; font-size:22px;
+    background:var(--accent-soft); color:var(--accent); cursor:pointer;
+  }
+  .monthnav .label{font-size:22px; font-weight:bold; letter-spacing:.05em; font-variant-numeric:tabular-nums;}
+  .grid{display:grid; grid-template-columns:repeat(7,1fr); gap:5px;}
+  .grid .wd{text-align:center; font-size:12px; font-weight:bold; padding:4px 0; border-radius:8px; color:#fff;}
+  .grid button.day{
+    aspect-ratio:1/1.05; border-radius:12px; border:2px solid var(--line); background:var(--card);
+    font-size:17px; font-weight:bold; color:var(--ink); cursor:pointer; position:relative;
+    font-variant-numeric:tabular-nums; padding:0;
+  }
+  .grid button.day:focus-visible{outline:3px solid var(--blue); outline-offset:2px;}
+  .grid button.day.off{background:var(--accent-soft); border-color:var(--accent); color:var(--accent);}
+  .grid button.day.off::after{
+    content:"休"; position:absolute; left:50%; transform:translateX(-50%); bottom:3px;
+    font-size:10px; color:var(--accent);
+  }
+  .grid .blank{visibility:hidden;}
+  .hint{font-size:12px; color:var(--muted); margin:10px 0 0; line-height:1.6;}
+  .row{display:flex; gap:8px; align-items:center;}
+  input[type="text"]{
+    flex:1; min-width:0; border:2px solid var(--line); border-radius:12px; padding:12px;
+    font-size:16px; background:var(--card); color:var(--ink); font-family:inherit;
+  }
+  input[type="text"]:focus{outline:none; border-color:var(--accent);}
+  .btn{
+    border:none; border-radius:12px; padding:12px 16px; font-size:15px; font-weight:bold;
+    font-family:inherit; cursor:pointer; background:var(--accent-soft); color:var(--accent);
+  }
+  .btn.primary{
+    width:100%; padding:16px; font-size:17px; letter-spacing:.08em;
+    background:var(--accent); color:var(--btn-ink); box-shadow:0 4px 14px rgba(232,68,122,.35);
+  }
+  .btn:focus-visible{outline:3px solid var(--blue); outline-offset:2px;}
+  canvas#cv{width:100%; height:auto; border-radius:16px; display:block; box-shadow:0 3px 14px rgba(120,60,90,.18);}
+  .overlay{
+    position:fixed; inset:0; background:rgba(30,15,25,.72); display:none;
+    align-items:center; justify-content:center; padding:20px; z-index:10;
+  }
+  .overlay.show{display:flex;}
+  .sheet{
+    background:var(--card); border-radius:20px; padding:16px; max-width:420px; width:100%;
+    display:flex; flex-direction:column; gap:12px; max-height:92vh; overflow-y:auto;
+  }
+  .sheet img{width:100%; border-radius:12px; max-height:60vh; object-fit:contain;}
+  .sheet p{margin:0; font-size:13px; color:var(--muted); text-align:center; line-height:1.6;}
+  .sheet .row .btn{flex:1; white-space:nowrap; padding:12px 6px; font-size:14px;}
+</style>
+
+<div class="wrap">
+  <h1>📅 お休みカレンダー メーカー<small>STORIES 1080×1920</small></h1>
+
+  <div class="card">
+    <h2>① 月をえらぶ</h2>
+    <div class="monthnav">
+      <button id="prevM" aria-label="前の月">‹</button>
+      <div class="label" id="mLabel">2026年8月</div>
+      <button id="nextM" aria-label="次の月">›</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>② お休みの日をタップ</h2>
+    <div class="grid" id="tapGrid"></div>
+    <div class="row" style="margin-top:12px;">
+      <input type="text" id="quickDays" inputmode="numeric" placeholder="まとめて入力 例: 5,6,12,19">
+      <button class="btn" id="applyQuick">反映</button>
+      <button class="btn" id="clearDays">クリア</button>
+    </div>
+    <p class="hint">タップで「お休み」のON/OFF。まとめて入力は今の選択を置き換えます。</p>
+  </div>
+
+  <div class="card">
+    <h2>③ タイトル</h2>
+    <input type="text" id="titleInput" value="">
+    <p class="hint">月を切り替えると「●月」の数字は自動で変わります(自分で書き換えたときはそのまま)。<br>営業時間は open 19:00 / close 2:30 で固定です。</p>
+  </div>
+
+  <div class="card">
+    <h2>④ プレビュー</h2>
+    <canvas id="cv" width="1080" height="1920"></canvas>
+  </div>
+
+  <button class="btn primary" id="saveBtn">🖼 画像を作成して保存</button>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="sheet">
+    <img id="resultImg" alt="完成したカレンダー画像">
+    <p>スマホでは画像を<b>長押し</b>して「写真に保存」できます。</p>
+    <div class="row">
+      <button class="btn" id="shareBtn">📤 共有</button>
+      <a class="btn" id="dlBtn" style="text-align:center; text-decoration:none;" download>💾 ダウンロード</a>
+      <button class="btn" id="closeBtn">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ================= 設定(変えたいときはここ) ================= */
+const OPEN_TIME  = '19:00';
+const CLOSE_TIME = '2:30';
+const WEEK = ['日','月','火','水','木','金','土'];
+const WD_COLORS = ['#E8447A','#F08C2E','#F5B722','#7CC043','#3B7FD4','#8E5BBF','#5DB3E8'];
+
+/* 月ごとの季節テーマ: main=メイン色(お休み・openリボン) accent=サブ色(●月・closeリボン) */
+const THEMES = {
+  1:{ bg:['#FFF9EE','#FFEFE2'], main:'#D93A49', accent:'#C89B2D', spr:['#E8B647','#D93A49','#7CC043'], emoji:['🎍','🪁','⛩️','🌅','✨'] },
+  2:{ bg:['#FFF3F7','#EEF4FD'], main:'#E75480', accent:'#6FA8DC', spr:['#F2A9C4','#9CC3E8','#C9B6E4'], emoji:['💝','🍫','⛄','❄️','💕'] },
+  3:{ bg:['#FFF5F8','#F1FAF0'], main:'#EF7FA8', accent:'#7CBF6B', spr:['#F6BBD0','#A8D8A0','#F5D76E'], emoji:['🌸','🎎','🍡','🦋','🌷'] },
+  4:{ bg:['#FFF6FA','#F0FAFF'], main:'#F06292', accent:'#58B8D8', spr:['#F8BBD0','#AEE0F5','#CDE8A5'], emoji:['🌸','🌷','🦋','🍀','🐝'] },
+  5:{ bg:['#F3FBF0','#EAF6FF'], main:'#43A65A', accent:'#3E8ED8', spr:['#8FD69B','#9CC8F0','#F5D76E'], emoji:['🎏','🌿','🍀','🌈','🍵'] },
+  6:{ bg:['#F6F3FE','#ECF6FD'], main:'#7E6BC4', accent:'#4FA3D8', spr:['#B7A9E8','#9AD0EC','#F2A9C4'], emoji:['☔','🐸','🌈','💠','🐌'] },
+  7:{ bg:['#FFF9F0','#EAF6FF'], main:'#E8447A', accent:'#2F7FD0', spr:['#F5B722','#5DB3E8','#F2A9C4'], emoji:['🎋','🌻','🎆','🍧','⭐'] },
+  8:{ bg:['#FFFBEA','#E8F8FD'], main:'#F08C2E', accent:'#2FA3C7', spr:['#F5D76E','#7ED3E8','#F2A9C4'], emoji:['🌻','🍉','🎐','🌊','🍦'] },
+  9:{ bg:['#FFF8EE','#F4EFFB'], main:'#E07A3F', accent:'#7E6BC4', spr:['#F2B95F','#C9B6E4','#F2A9C4'], emoji:['🌕','🐇','🍡','🌾','🍇'] },
+ 10:{ bg:['#FFF6EC','#F5EEFA'], main:'#E8702A', accent:'#8E5BBF', spr:['#F5B722','#C9A0E8','#E8702A'], emoji:['🎃','🍁','👻','🍇','🦇'] },
+ 11:{ bg:['#FFF7EE','#F7EFE4'], main:'#C75B39', accent:'#7A9E4F', spr:['#E8A25F','#C75B39','#B5A642'], emoji:['🍁','🍂','🍄','🌰','🦔'] },
+ 12:{ bg:['#FFF7F2','#EDF6F2'], main:'#D9333F', accent:'#2E8B57', spr:['#E8B647','#7CC043','#9CC3E8'], emoji:['🎄','⛄','❄️','🎁','🔔'] },
+};
+
+const FF = '"Hiragino Maru Gothic ProN","Hiragino Kaku Gothic ProN","BIZ UDPGothic","Yu Gothic",sans-serif';
+
+/* ================= 状態 ================= */
+const $ = id => document.getElementById(id);
+let today = new Date();
+let Y = today.getFullYear(), M = today.getMonth() + 2;
+if (M > 12) { M = 1; Y++; }
+const holidays = {};                 // "2026-8" -> Set(日にち)
+const autoTitle = m => m + '月お休みのお知らせ';
+let lastAuto = autoTitle(M);
+$('titleInput').value = lastAuto;
+let lastBlob = null, blobUrl = null;
+
+const hKey = () => Y + '-' + M;
+const hSet = () => (holidays[hKey()] ||= new Set());
+const daysInMonth = () => new Date(Y, M, 0).getDate();
+const firstDow    = () => new Date(Y, M - 1, 1).getDay();
+
+/* ================= 操作UI ================= */
+function buildTapGrid(){
+  const g = $('tapGrid');
+  g.innerHTML = '';
+  WEEK.forEach((w,i)=>{
+    const d = document.createElement('div');
+    d.className = 'wd'; d.textContent = w; d.style.background = WD_COLORS[i];
+    g.appendChild(d);
+  });
+  for (let i = 0; i < firstDow(); i++){
+    const b = document.createElement('div'); b.className = 'blank'; g.appendChild(b);
+  }
+  const set = hSet();
+  for (let d = 1; d <= daysInMonth(); d++){
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'day' + (set.has(d) ? ' off' : '');
+    b.textContent = d;
+    b.onclick = () => { set.has(d) ? set.delete(d) : set.add(d); update(); };
+    g.appendChild(b);
+  }
+}
+
+function changeMonth(dir){
+  const prevAuto = autoTitle(M);
+  M += dir;
+  if (M > 12){ M = 1; Y++; }
+  if (M < 1){ M = 12; Y--; }
+  if ($('titleInput').value === prevAuto) $('titleInput').value = autoTitle(M);
+  $('quickDays').value = '';
+  update();
+}
+$('prevM').onclick = () => changeMonth(-1);
+$('nextM').onclick = () => changeMonth(1);
+$('titleInput').oninput = () => draw();
+$('applyQuick').onclick = () => {
+  const nums = ($('quickDays').value.match(/\d+/g) || []).map(Number)
+    .filter(n => n >= 1 && n <= daysInMonth());
+  holidays[hKey()] = new Set(nums);
+  update();
+};
+$('clearDays').onclick = () => { holidays[hKey()] = new Set(); $('quickDays').value=''; update(); };
+
+function update(){
+  $('mLabel').textContent = Y + '年' + M + '月';
+  buildTapGrid();
+  draw();
+}
+
+/* ================= 乱数(月ごとに固定の飾り配置) ================= */
+function mulberry32(seed){
+  return function(){
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+/* ================= 描画パーツ ================= */
+function rr(ctx,x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);
+  ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+function star(ctx,x,y,r,color,rot){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(rot||0);
+  ctx.beginPath();
+  for (let i=0;i<10;i++){
+    const rad = i%2===0 ? r : r*0.46;
+    const a = Math.PI/5*i - Math.PI/2;
+    ctx.lineTo(Math.cos(a)*rad, Math.sin(a)*rad);
+  }
+  ctx.closePath(); ctx.fillStyle=color; ctx.fill(); ctx.restore();
+}
+function heart(ctx,x,y,s,color){
+  ctx.save(); ctx.translate(x,y); ctx.scale(s/30,s/30);
+  ctx.beginPath();
+  ctx.moveTo(0,10);
+  ctx.bezierCurveTo(-18,-8,-8,-24,0,-12);
+  ctx.bezierCurveTo(8,-24,18,-8,0,10);
+  ctx.closePath(); ctx.fillStyle=color; ctx.fill(); ctx.restore();
+}
+function cloud(ctx,cx,cy,s,color){
+  ctx.save();
+  ctx.beginPath();
+  const lobes = [[-1.6,0.2,1.0],[-0.6,-0.5,1.2],[0.5,-0.3,1.1],[1.5,0.3,0.95],[0,0.5,1.5]];
+  lobes.forEach(([dx,dy,r])=>{
+    ctx.moveTo(cx+dx*s + r*s*0.8, cy+dy*s);
+    ctx.arc(cx+dx*s, cy+dy*s, r*s*0.8, 0, Math.PI*2);
+  });
+  ctx.fillStyle = color; ctx.fill();
+  ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,.75)';
+  for (let ix=-4; ix<=4; ix++){
+    for (let iy=-3; iy<=3; iy++){
+      const px = cx + ix*s*0.62 + (iy%2 ? s*0.31 : 0);
+      const py = cy + iy*s*0.62;
+      ctx.beginPath(); ctx.arc(px,py,s*0.13,0,Math.PI*2); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+function stripeCorner(ctx,W,color){
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(W,0); ctx.lineTo(W-290,0); ctx.lineTo(W,290); ctx.closePath();
+  ctx.clip();
+  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(W-300,0,300,300);
+  ctx.strokeStyle = color; ctx.lineWidth = 30; ctx.lineCap='butt';
+  for (let i=-2;i<10;i++){
+    ctx.beginPath();
+    ctx.moveTo(W-320 + i*62, -20);
+    ctx.lineTo(W-320 + i*62 + 330, 310);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function ribbon(ctx,x,y,w,h,color,label){
+  const n = h*0.38;
+  ctx.beginPath();
+  ctx.moveTo(x,y); ctx.lineTo(x+w,y); ctx.lineTo(x+w-n,y+h/2); ctx.lineTo(x+w,y+h);
+  ctx.lineTo(x,y+h); ctx.lineTo(x+n,y+h/2);
+  ctx.closePath();
+  ctx.fillStyle = color; ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'italic bold 58px "Snell Roundhand","Segoe Script","Comic Sans MS",cursive';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(label, x+w/2, y+h/2+4);
+}
+
+/* ================= メイン描画 ================= */
+const cv = $('cv'), ctx = cv.getContext('2d');
+
+function draw(){
+  const W = 1080, H = 1920;
+  const t = THEMES[M];
+  const set = hSet();
+  const title = $('titleInput').value || autoTitle(M);
+
+  /* 背景 */
+  const bg = ctx.createLinearGradient(0,0,0,H);
+  bg.addColorStop(0, t.bg[0]); bg.addColorStop(1, t.bg[1]);
+  ctx.fillStyle = bg; ctx.fillRect(0,0,W,H);
+
+  /* コーナー飾り */
+  stripeCorner(ctx, W, t.main);
+  cloud(ctx,  55, 1885, 50, t.spr[1]);
+  cloud(ctx, 1030, 1895, 44, t.spr[0]);
+  cloud(ctx, -20,  120, 46, t.spr[2] || t.spr[0]);
+
+  /* カードとタイトルの領域(飾りを避けるゾーン) */
+  const card = {x:70, y:560, w:940, h:1070};
+  const avoid = (x,y) =>
+    (x > card.x-45 && x < card.x+card.w+45 && y > card.y-45 && y < card.y+card.h+45) ||
+    (x > 60 && x < 1020 && y > 160 && y < 520) ||
+    (y > 1620 && x > 60 && x < 1020);
+
+  /* 散らし飾り(星・ハート・季節絵文字) */
+  const rand = mulberry32(Y*100 + M);
+  let placed = 0, tries = 0;
+  while (placed < 30 && tries < 400){
+    tries++;
+    const x = 40 + rand()*(W-80), y = 40 + rand()*(H-80);
+    if (avoid(x,y)) continue;
+    const kind = rand();
+    const c = t.spr[Math.floor(rand()*t.spr.length)];
+    if (kind < 0.34) star(ctx,x,y, 14+rand()*20, c, rand()*Math.PI);
+    else if (kind < 0.58) heart(ctx,x,y, 20+rand()*20, c);
+    else if (kind < 0.78){
+      ctx.font = (40+rand()*30) + 'px ' + FF;
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(t.emoji[Math.floor(rand()*t.emoji.length)], x, y);
+    } else {
+      ctx.beginPath(); ctx.arc(x,y,6+rand()*7,0,Math.PI*2); ctx.fillStyle=c; ctx.fill();
+    }
+    placed++;
+  }
+
+  /* 下部リボン脇の季節絵文字 */
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.font = '78px ' + FF;
+  ctx.fillText(t.emoji[2] || t.emoji[0], 140, 1685);
+  ctx.fillText(t.emoji[3] || t.emoji[1] || t.emoji[0], 940, 1685);
+
+  /* タイトル(●月=サブ色 / 残り=メイン色、白フチ) */
+  const mMatch = title.match(/^(\d+月)([\s\S]*)$/);
+  const seg1 = mMatch ? mMatch[1] : '';
+  const seg2 = mMatch ? mMatch[2] : title;
+  let fs = 104;
+  const font = s => 'bold ' + s + 'px ' + FF;
+  ctx.font = font(fs);
+  while (ctx.measureText(title).width > 830 && fs > 46){ fs -= 4; ctx.font = font(fs); }
+  const totalW = ctx.measureText(title).width;
+  let tx = W/2 - totalW/2;
+  const ty = 335;
+  ctx.textAlign='left'; ctx.textBaseline='middle';
+  ctx.lineJoin='round'; ctx.lineWidth = fs*0.22; ctx.strokeStyle='#FFFFFF';
+  ctx.save();
+  ctx.shadowColor='rgba(160,80,110,.25)'; ctx.shadowOffsetY=6; ctx.shadowBlur=4;
+  ctx.strokeText(title, tx, ty);
+  ctx.restore();
+  ctx.strokeText(title, tx, ty);
+  if (seg1){
+    ctx.fillStyle = t.accent; ctx.fillText(seg1, tx, ty);
+    tx += ctx.measureText(seg1).width;
+  }
+  ctx.fillStyle = t.main; ctx.fillText(seg2, tx, ty);
+
+  /* タイトル両脇の大きめ季節絵文字(文字に被らない位置に置く) */
+  const t0 = W/2 - totalW/2;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.font = '92px ' + FF;
+  ctx.fillText(t.emoji[0], Math.max(64, t0 - 84), ty - 10);
+  ctx.fillText(t.emoji[1] || t.emoji[0], Math.min(1016, t0 + totalW + 84), ty - 10);
+
+  /* タイトル下の波線 */
+  ctx.strokeStyle = t.main; ctx.lineWidth = 9; ctx.lineCap='round';
+  ctx.beginPath();
+  const wy = ty + fs*0.75, wx0 = W/2 - Math.min(totalW/2+30, 420);
+  const wx1 = W - wx0, wl = wx1 - wx0, seg = wl/8;
+  ctx.moveTo(wx0, wy);
+  for (let i=0;i<8;i++)
+    ctx.quadraticCurveTo(wx0+seg*(i+0.5), wy + (i%2? -14:14), wx0+seg*(i+1), wy);
+  ctx.stroke();
+
+  /* カレンダーカード */
+  ctx.save();
+  ctx.shadowColor='rgba(150,80,110,.22)'; ctx.shadowOffsetY=10; ctx.shadowBlur=24;
+  rr(ctx, card.x, card.y, card.w, card.h, 36);
+  ctx.fillStyle='#FFFFFF'; ctx.fill();
+  ctx.restore();
+
+  const cellW = card.w/7, headH = 96;
+  const rows = Math.ceil((firstDow() + daysInMonth())/7);
+  const rowH = (card.h - headH - 26)/rows;
+
+  /* 曜日ヘッダー */
+  ctx.save();
+  rr(ctx, card.x, card.y, card.w, card.h, 36); ctx.clip();
+  WEEK.forEach((w,i)=>{
+    ctx.fillStyle = WD_COLORS[i];
+    ctx.fillRect(card.x + cellW*i, card.y, cellW+1, headH);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 52px ' + FF;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(w, card.x + cellW*(i+0.5), card.y + headH/2 + 2);
+  });
+  /* 行の区切り線 */
+  ctx.strokeStyle = '#F4E4EC'; ctx.lineWidth = 3;
+  for (let r=1; r<rows; r++){
+    const ly = card.y + headH + rowH*r;
+    ctx.beginPath(); ctx.moveTo(card.x+18, ly); ctx.lineTo(card.x+card.w-18, ly); ctx.stroke();
+  }
+  ctx.restore();
+
+  /* 日付 */
+  const dateFs = rows >= 6 ? 58 : 64;
+  const offFs  = rows >= 6 ? 30 : 34;
+  for (let d=1; d<=daysInMonth(); d++){
+    const idx = firstDow() + d - 1;
+    const col = idx%7, row = Math.floor(idx/7);
+    const cx = card.x + cellW*(col+0.5);
+    const cyBase = card.y + headH + rowH*row;
+    const isOff = set.has(d);
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.font = 'bold ' + dateFs + 'px ' + FF;
+    ctx.fillStyle = isOff ? t.main : (col===0 ? '#E8447A' : col===6 ? '#3B7FD4' : '#3D3438');
+    ctx.fillText(String(d), cx, cyBase + rowH*0.42 - (isOff? 8:0));
+    if (isOff){
+      ctx.font = 'bold ' + offFs + 'px ' + FF;
+      ctx.fillStyle = t.main;
+      ctx.fillText('お休み', cx, cyBase + rowH*0.42 + dateFs*0.62);
+    }
+  }
+
+  /* open / close */
+  const ry = 1748, rh = 88, timeFs = 84;
+  ctx.font = 'bold ' + timeFs + 'px ' + FF;
+  const timeW1 = ctx.measureText(OPEN_TIME).width;
+  const timeW2 = ctx.measureText(CLOSE_TIME).width;
+  const rw = 212, gap = 16, groupGap = 58;
+  const total = rw+gap+timeW1 + groupGap + rw+gap+timeW2;
+  let gx = W/2 - total/2;
+
+  ribbon(ctx, gx, ry, rw, rh, t.main, 'open');
+  ctx.font = 'bold ' + timeFs + 'px ' + FF; ctx.fillStyle = '#2E2A2C';
+  ctx.textAlign='left'; ctx.textBaseline='middle';
+  ctx.fillText(OPEN_TIME, gx+rw+gap, ry+rh/2+4);
+  ctx.strokeStyle = t.main; ctx.lineWidth=8; ctx.setLineDash([20,16]); ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(gx, ry+rh+30); ctx.lineTo(gx+rw+gap+timeW1, ry+rh+30); ctx.stroke();
+  ctx.setLineDash([]);
+
+  gx += rw+gap+timeW1+groupGap;
+  ribbon(ctx, gx, ry, rw, rh, t.accent, 'close');
+  ctx.font = 'bold ' + timeFs + 'px ' + FF; ctx.fillStyle = '#2E2A2C';
+  ctx.textAlign='left';
+  ctx.fillText(CLOSE_TIME, gx+rw+gap, ry+rh/2+4);
+  ctx.strokeStyle = t.accent; ctx.lineWidth=8; ctx.setLineDash([20,16]);
+  ctx.beginPath(); ctx.moveTo(gx, ry+rh+30); ctx.lineTo(gx+rw+gap+timeW2, ry+rh+30); ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+/* ================= 保存・共有 ================= */
+const fname = () => 'oyasumi_' + Y + '-' + String(M).padStart(2,'0') + '.png';
+
+$('saveBtn').onclick = () => {
+  draw();
+  cv.toBlob(b => {
+    if (!b) return;
+    lastBlob = b;
+    if (blobUrl) URL.revokeObjectURL(blobUrl);
+    blobUrl = URL.createObjectURL(b);
+    $('resultImg').src = blobUrl;
+    $('dlBtn').href = blobUrl;
+    $('dlBtn').download = fname();
+    $('overlay').classList.add('show');
+  }, 'image/png');
+};
+$('closeBtn').onclick = () => $('overlay').classList.remove('show');
+$('overlay').onclick = e => { if (e.target === $('overlay')) $('overlay').classList.remove('show'); };
+$('shareBtn').onclick = async () => {
+  if (!lastBlob) return;
+  const file = new File([lastBlob], fname(), {type:'image/png'});
+  if (navigator.canShare && navigator.canShare({files:[file]})){
+    try { await navigator.share({files:[file]}); } catch(e){ /* キャンセル時は何もしない */ }
+  } else {
+    alert('この端末は共有に対応していません。長押し保存かダウンロードをご利用ください。');
+  }
+};
+
+update();
+</script>
