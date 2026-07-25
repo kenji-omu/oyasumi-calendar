@@ -307,7 +307,7 @@ function ribbon(ctx,x,y,w,h,color,label){
   ctx.closePath();
   ctx.fillStyle = color; ctx.fill();
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = 'italic bold 58px "Snell Roundhand","Segoe Script","Comic Sans MS",cursive';
+  ctx.font = 'italic bold ' + Math.round(h*0.5) + 'px "Snell Roundhand","Segoe Script","Comic Sans MS",cursive';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(label, x+w/2, y+h/2+4);
 }
@@ -328,66 +328,75 @@ function draw(){
 
   /* コーナー飾り */
   stripeCorner(ctx, W, t.main);
-  cloud(ctx,  55, 1885, 50, t.spr[1]);
-  cloud(ctx, 1030, 1895, 44, t.spr[0]);
-  cloud(ctx, -20,  120, 46, t.spr[2] || t.spr[0]);
+  cloud(ctx,  55, 1893, 46, t.spr[1]);
+  cloud(ctx, 1030, 1900, 40, t.spr[0]);
+  cloud(ctx, -20,  110, 42, t.spr[2] || t.spr[0]);
 
-  /* カードとタイトルの領域(飾りを避けるゾーン) */
-  const card = {x:70, y:560, w:940, h:1070};
+  /* カード(カレンダー+営業時間を1枚に連結)とタイトルの領域(飾りを避けるゾーン) */
+  const HOURS_H = 256;
+  const card = {x:70, y:245, w:940, h:1625};
+  const calH = card.h - HOURS_H;
   const avoid = (x,y) =>
-    (x > card.x-45 && x < card.x+card.w+45 && y > card.y-45 && y < card.y+card.h+45) ||
-    (x > 60 && x < 1020 && y > 160 && y < 520) ||
-    (y > 1620 && x > 60 && x < 1020);
+    (x > card.x-40 && x < card.x+card.w+40 && y > card.y-40 && y < card.y+card.h+40) ||
+    (x > 55 && x < 1025 && y > 10 && y < card.y-10);
 
-  /* 散らし飾り(星・ハート・季節絵文字) */
+  /* 散らし飾り(星・ハート・季節絵文字。詰めたレイアウトに合わせて数を絞る) */
   const rand = mulberry32(Y*100 + M);
   let placed = 0, tries = 0;
-  while (placed < 30 && tries < 400){
+  while (placed < 16 && tries < 400){
     tries++;
-    const x = 40 + rand()*(W-80), y = 40 + rand()*(H-80);
+    const x = 30 + rand()*(W-60), y = 30 + rand()*(H-60);
     if (avoid(x,y)) continue;
     const kind = rand();
     const c = t.spr[Math.floor(rand()*t.spr.length)];
-    if (kind < 0.34) star(ctx,x,y, 14+rand()*20, c, rand()*Math.PI);
-    else if (kind < 0.58) heart(ctx,x,y, 20+rand()*20, c);
+    if (kind < 0.34) star(ctx,x,y, 13+rand()*18, c, rand()*Math.PI);
+    else if (kind < 0.58) heart(ctx,x,y, 18+rand()*16, c);
     else if (kind < 0.78){
-      ctx.font = (40+rand()*30) + 'px ' + FF;
+      ctx.font = (34+rand()*24) + 'px ' + FF;
       ctx.textAlign='center'; ctx.textBaseline='middle';
       ctx.fillText(t.emoji[Math.floor(rand()*t.emoji.length)], x, y);
     } else {
-      ctx.beginPath(); ctx.arc(x,y,6+rand()*7,0,Math.PI*2); ctx.fillStyle=c; ctx.fill();
+      ctx.beginPath(); ctx.arc(x,y,5+rand()*6,0,Math.PI*2); ctx.fillStyle=c; ctx.fill();
     }
     placed++;
   }
 
-  /* 下部リボン脇の季節絵文字 */
+  /* 営業時間の帯の脇の季節絵文字 */
+  const bandCy = card.y + calH + HOURS_H/2;
   ctx.textAlign='center'; ctx.textBaseline='middle';
-  ctx.font = '78px ' + FF;
-  ctx.fillText(t.emoji[2] || t.emoji[0], 140, 1685);
-  ctx.fillText(t.emoji[3] || t.emoji[1] || t.emoji[0], 940, 1685);
+  ctx.font = '66px ' + FF;
+  ctx.fillText(t.emoji[2] || t.emoji[0], 140, bandCy);
+  ctx.fillText(t.emoji[3] || t.emoji[1] || t.emoji[0], 940, bandCy);
 
-  /* タイトル(●月=サブ色 / 残り=メイン色、白フチ) */
+  /* タイトル(●月=サブ色 / 残り=メイン色、白フチ。月の数字とお休みの間に余白を入れる) */
   const mMatch = title.match(/^(\d+月)([\s\S]*)$/);
   const seg1 = mMatch ? mMatch[1] : '';
   const seg2 = mMatch ? mMatch[2] : title;
   let fs = 104;
   const font = s => 'bold ' + s + 'px ' + FF;
+  const segGap = s => seg1 ? Math.round(s*0.24) : 0;
   ctx.font = font(fs);
-  while (ctx.measureText(title).width > 830 && fs > 46){ fs -= 4; ctx.font = font(fs); }
-  const totalW = ctx.measureText(title).width;
+  while (ctx.measureText(seg1).width + ctx.measureText(seg2).width + segGap(fs) > 830 && fs > 46){ fs -= 4; ctx.font = font(fs); }
+  const gap = segGap(fs);
+  const seg1W = ctx.measureText(seg1).width, seg2W = ctx.measureText(seg2).width;
+  const totalW = seg1W + gap + seg2W;
   let tx = W/2 - totalW/2;
-  const ty = 335;
+  const ty = 112;
   ctx.textAlign='left'; ctx.textBaseline='middle';
   ctx.lineJoin='round'; ctx.lineWidth = fs*0.22; ctx.strokeStyle='#FFFFFF';
-  ctx.save();
-  ctx.shadowColor='rgba(160,80,110,.25)'; ctx.shadowOffsetY=6; ctx.shadowBlur=4;
-  ctx.strokeText(title, tx, ty);
-  ctx.restore();
-  ctx.strokeText(title, tx, ty);
+  const strokeSeg = txt => {
+    ctx.save();
+    ctx.shadowColor='rgba(160,80,110,.25)'; ctx.shadowOffsetY=6; ctx.shadowBlur=4;
+    ctx.strokeText(txt, tx, ty);
+    ctx.restore();
+    ctx.strokeText(txt, tx, ty);
+  };
   if (seg1){
+    strokeSeg(seg1);
     ctx.fillStyle = t.accent; ctx.fillText(seg1, tx, ty);
-    tx += ctx.measureText(seg1).width;
+    tx += seg1W + gap;
   }
+  strokeSeg(seg2);
   ctx.fillStyle = t.main; ctx.fillText(seg2, tx, ty);
 
   /* タイトル両脇の大きめ季節絵文字(文字に被らない位置に置く) */
@@ -414,9 +423,9 @@ function draw(){
   ctx.fillStyle='#FFFFFF'; ctx.fill();
   ctx.restore();
 
-  const cellW = card.w/7, headH = 96;
+  const cellW = card.w/7, headH = 100;
   const rows = Math.ceil((firstDow() + daysInMonth())/7);
-  const rowH = (card.h - headH - 26)/rows;
+  const rowH = (calH - headH - 22)/rows;
 
   /* 曜日ヘッダー */
   ctx.save();
@@ -425,7 +434,7 @@ function draw(){
     ctx.fillStyle = WD_COLORS[i];
     ctx.fillRect(card.x + cellW*i, card.y, cellW+1, headH);
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 52px ' + FF;
+    ctx.font = 'bold 54px ' + FF;
     ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.fillText(w, card.x + cellW*(i+0.5), card.y + headH/2 + 2);
   });
@@ -438,8 +447,8 @@ function draw(){
   ctx.restore();
 
   /* 日付 */
-  const dateFs = rows >= 6 ? 58 : 64;
-  const offFs  = rows >= 6 ? 30 : 34;
+  const dateFs = rows >= 6 ? 74 : 82;
+  const offFs  = rows >= 6 ? 38 : 44;
   for (let d=1; d<=daysInMonth(); d++){
     const idx = firstDow() + d - 1;
     const col = idx%7, row = Math.floor(idx/7);
@@ -449,38 +458,47 @@ function draw(){
     ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.font = 'bold ' + dateFs + 'px ' + FF;
     ctx.fillStyle = isOff ? t.main : (col===0 ? '#E8447A' : col===6 ? '#3B7FD4' : '#3D3438');
-    ctx.fillText(String(d), cx, cyBase + rowH*0.42 - (isOff? 8:0));
+    ctx.fillText(String(d), cx, cyBase + rowH*0.42);
     if (isOff){
       ctx.font = 'bold ' + offFs + 'px ' + FF;
       ctx.fillStyle = t.main;
-      ctx.fillText('お休み', cx, cyBase + rowH*0.42 + dateFs*0.62);
+      ctx.fillText('お休み', cx, cyBase + rowH*0.42 + dateFs*0.92 + 14);
     }
   }
 
-  /* open / close */
-  const ry = 1748, rh = 88, timeFs = 84;
+  /* 営業時間の帯(カレンダーの直下に連結、区切り線で仕切るだけの1枚カード) */
+  const bandTop = card.y + calH;
+  ctx.save();
+  rr(ctx, card.x, card.y, card.w, card.h, 36); ctx.clip();
+  ctx.strokeStyle = t.main; ctx.lineWidth = 4; ctx.setLineDash([2,14]); ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(card.x+30, bandTop); ctx.lineTo(card.x+card.w-30, bandTop); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  const timeFs = 86, rh = 96;
   ctx.font = 'bold ' + timeFs + 'px ' + FF;
   const timeW1 = ctx.measureText(OPEN_TIME).width;
   const timeW2 = ctx.measureText(CLOSE_TIME).width;
-  const rw = 212, gap = 16, groupGap = 58;
-  const total = rw+gap+timeW1 + groupGap + rw+gap+timeW2;
+  const rw = 181, hgap = 15, groupGap = 47;
+  const total = rw+hgap+timeW1 + groupGap + rw+hgap+timeW2;
   let gx = W/2 - total/2;
+  const ry = bandTop + (HOURS_H - rh - 30)/2;
 
   ribbon(ctx, gx, ry, rw, rh, t.main, 'open');
   ctx.font = 'bold ' + timeFs + 'px ' + FF; ctx.fillStyle = '#2E2A2C';
   ctx.textAlign='left'; ctx.textBaseline='middle';
-  ctx.fillText(OPEN_TIME, gx+rw+gap, ry+rh/2+4);
+  ctx.fillText(OPEN_TIME, gx+rw+hgap, ry+rh/2+4);
   ctx.strokeStyle = t.main; ctx.lineWidth=8; ctx.setLineDash([20,16]); ctx.lineCap='round';
-  ctx.beginPath(); ctx.moveTo(gx, ry+rh+30); ctx.lineTo(gx+rw+gap+timeW1, ry+rh+30); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(gx, ry+rh+30); ctx.lineTo(gx+rw+hgap+timeW1, ry+rh+30); ctx.stroke();
   ctx.setLineDash([]);
 
-  gx += rw+gap+timeW1+groupGap;
+  gx += rw+hgap+timeW1+groupGap;
   ribbon(ctx, gx, ry, rw, rh, t.accent, 'close');
   ctx.font = 'bold ' + timeFs + 'px ' + FF; ctx.fillStyle = '#2E2A2C';
   ctx.textAlign='left';
-  ctx.fillText(CLOSE_TIME, gx+rw+gap, ry+rh/2+4);
+  ctx.fillText(CLOSE_TIME, gx+rw+hgap, ry+rh/2+4);
   ctx.strokeStyle = t.accent; ctx.lineWidth=8; ctx.setLineDash([20,16]);
-  ctx.beginPath(); ctx.moveTo(gx, ry+rh+30); ctx.lineTo(gx+rw+gap+timeW2, ry+rh+30); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(gx, ry+rh+30); ctx.lineTo(gx+rw+hgap+timeW2, ry+rh+30); ctx.stroke();
   ctx.setLineDash([]);
 }
 
