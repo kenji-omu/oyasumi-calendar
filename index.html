@@ -83,12 +83,22 @@
   .sheet img{width:100%; border-radius:12px; max-height:60vh; object-fit:contain;}
   .sheet p{margin:0; font-size:13px; color:var(--muted); text-align:center; line-height:1.6;}
   .sheet .row .btn{flex:1; white-space:nowrap; padding:12px 6px; font-size:14px;}
+  .sizeRow{display:flex; gap:8px;}
+  .sizeBtn{
+    flex:1; border:2px solid var(--line); border-radius:14px; padding:10px 4px;
+    background:var(--card); color:var(--ink); font-family:inherit; cursor:pointer;
+    font-size:13px; font-weight:bold; line-height:1.5;
+  }
+  .sizeBtn span{display:block; font-size:11px; font-weight:normal; color:var(--muted);}
+  .sizeBtn.active{border-color:var(--accent); background:var(--accent-soft); color:var(--accent);}
+  .sizeBtn.active span{color:var(--accent);}
+  .sizeBtn:focus-visible{outline:3px solid var(--blue); outline-offset:2px;}
 </style>
 </head>
 <body>
 
 <div class="wrap">
-  <h1>📅 お休みカレンダー メーカー<small>STORIES 1080×1920</small></h1>
+  <h1>📅 お休みカレンダー メーカー<small id="sizeLabel">FEED 4:5 1080×1350</small></h1>
 
   <div class="card">
     <h2>① 月をえらぶ</h2>
@@ -117,8 +127,17 @@
   </div>
 
   <div class="card">
-    <h2>④ プレビュー</h2>
-    <canvas id="cv" width="1080" height="1920"></canvas>
+    <h2>④ 画像サイズ</h2>
+    <div class="sizeRow" id="sizeRow">
+      <button class="sizeBtn" data-size="story">ストーリーズ<span>9:16</span></button>
+      <button class="sizeBtn" data-size="feed45">フィード<span>4:5</span></button>
+      <button class="sizeBtn" data-size="feed11">正方形<span>1:1</span></button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>⑤ プレビュー</h2>
+    <canvas id="cv" width="1080" height="1350"></canvas>
   </div>
 
   <button class="btn primary" id="saveBtn">🖼 画像を作成して保存</button>
@@ -161,6 +180,14 @@ const THEMES = {
 };
 
 const FF = '"Hiragino Maru Gothic ProN","Hiragino Kaku Gothic ProN","BIZ UDPGothic","Yu Gothic",sans-serif';
+
+/* 画像サイズ(幅は常に1080、高さだけ用途に合わせて変える) */
+const SIZES = {
+  story:  {w:1080, h:1920, label:'STORIES 1080×1920', suffix:'story'},
+  feed45: {w:1080, h:1350, label:'FEED 4:5 1080×1350', suffix:'feed45'},
+  feed11: {w:1080, h:1080, label:'FEED 1:1 1080×1080', suffix:'square'},
+};
+let sizeKey = 'feed45';
 
 /* ================= 状態 ================= */
 const $ = id => document.getElementById(id);
@@ -219,6 +246,19 @@ $('applyQuick').onclick = () => {
   update();
 };
 $('clearDays').onclick = () => { holidays[hKey()] = new Set(); $('quickDays').value=''; update(); };
+
+const sizeBtns = [...document.querySelectorAll('.sizeBtn')];
+sizeBtns.forEach(b => {
+  b.onclick = () => {
+    sizeKey = b.dataset.size;
+    sizeBtns.forEach(x => x.classList.toggle('active', x === b));
+    const sz = SIZES[sizeKey];
+    cv.width = sz.w; cv.height = sz.h;
+    $('sizeLabel').textContent = sz.label;
+    draw();
+  };
+});
+sizeBtns.find(b => b.dataset.size === sizeKey).classList.add('active');
 
 function update(){
   $('mLabel').textContent = Y + '年' + M + '月';
@@ -284,17 +324,18 @@ function cloud(ctx,cx,cy,s,color){
   }
   ctx.restore();
 }
-function stripeCorner(ctx,W,color){
+function stripeCorner(ctx,W,color,size){
+  const k = size/300;
   ctx.save();
   ctx.beginPath();
-  ctx.moveTo(W,0); ctx.lineTo(W-290,0); ctx.lineTo(W,290); ctx.closePath();
+  ctx.moveTo(W,0); ctx.lineTo(W-290*k,0); ctx.lineTo(W,290*k); ctx.closePath();
   ctx.clip();
-  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(W-300,0,300,300);
-  ctx.strokeStyle = color; ctx.lineWidth = 30; ctx.lineCap='butt';
+  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(W-size,0,size,size);
+  ctx.strokeStyle = color; ctx.lineWidth = 30*k; ctx.lineCap='butt';
   for (let i=-2;i<10;i++){
     ctx.beginPath();
-    ctx.moveTo(W-320 + i*62, -20);
-    ctx.lineTo(W-320 + i*62 + 330, 310);
+    ctx.moveTo(W-320*k + i*62*k, -20*k);
+    ctx.lineTo(W-320*k + i*62*k + 330*k, 310*k);
     ctx.stroke();
   }
   ctx.restore();
@@ -316,7 +357,9 @@ function ribbon(ctx,x,y,w,h,color,label){
 const cv = $('cv'), ctx = cv.getContext('2d');
 
 function draw(){
-  const W = 1080, H = 1920;
+  const W = cv.width, H = cv.height;
+  const S = Math.min(1, H/1920);
+  const sv = (base, floor) => Math.max(floor, Math.round(base*S));
   const t = THEMES[M];
   const set = hSet();
   const title = $('titleInput').value || autoTitle(M);
@@ -326,15 +369,17 @@ function draw(){
   bg.addColorStop(0, t.bg[0]); bg.addColorStop(1, t.bg[1]);
   ctx.fillStyle = bg; ctx.fillRect(0,0,W,H);
 
-  /* コーナー飾り */
-  stripeCorner(ctx, W, t.main);
-  cloud(ctx,  55, 1893, 46, t.spr[1]);
-  cloud(ctx, 1030, 1900, 40, t.spr[0]);
-  cloud(ctx, -20,  110, 42, t.spr[2] || t.spr[0]);
+  /* コーナー飾り(高さに合わせて縮小) */
+  stripeCorner(ctx, W, t.main, sv(300,190));
+  cloud(ctx,  55, H-sv(27,20), sv(46,28), t.spr[1]);
+  cloud(ctx, 1030, H-sv(20,15), sv(40,24), t.spr[0]);
+  cloud(ctx, -20,  sv(110,60), sv(42,26), t.spr[2] || t.spr[0]);
 
   /* カード(カレンダー+営業時間を1枚に連結)とタイトルの領域(飾りを避けるゾーン) */
-  const HOURS_H = 256;
-  const card = {x:70, y:245, w:940, h:1625};
+  const HOURS_H = sv(256,150);
+  const BOTTOM_PAD = sv(50,28);
+  const cardY = sv(245,150);
+  const card = {x:70, y:cardY, w:940, h:H-BOTTOM_PAD-cardY};
   const calH = card.h - HOURS_H;
   const avoid = (x,y) =>
     (x > card.x-40 && x < card.x+card.w+40 && y > card.y-40 && y < card.y+card.h+40) ||
@@ -364,7 +409,7 @@ function draw(){
   /* 営業時間の帯の脇の季節絵文字 */
   const bandCy = card.y + calH + HOURS_H/2;
   ctx.textAlign='center'; ctx.textBaseline='middle';
-  ctx.font = '66px ' + FF;
+  ctx.font = sv(66,38) + 'px ' + FF;
   ctx.fillText(t.emoji[2] || t.emoji[0], 140, bandCy);
   ctx.fillText(t.emoji[3] || t.emoji[1] || t.emoji[0], 940, bandCy);
 
@@ -372,16 +417,17 @@ function draw(){
   const mMatch = title.match(/^(\d+月)([\s\S]*)$/);
   const seg1 = mMatch ? mMatch[1] : '';
   const seg2 = mMatch ? mMatch[2] : title;
-  let fs = 104;
+  let fs = sv(104,56);
+  const fsMin = sv(46,30);
   const font = s => 'bold ' + s + 'px ' + FF;
   const segGap = s => seg1 ? Math.round(s*0.24) : 0;
   ctx.font = font(fs);
-  while (ctx.measureText(seg1).width + ctx.measureText(seg2).width + segGap(fs) > 830 && fs > 46){ fs -= 4; ctx.font = font(fs); }
+  while (ctx.measureText(seg1).width + ctx.measureText(seg2).width + segGap(fs) > 830 && fs > fsMin){ fs -= 4; ctx.font = font(fs); }
   const gap = segGap(fs);
   const seg1W = ctx.measureText(seg1).width, seg2W = ctx.measureText(seg2).width;
   const totalW = seg1W + gap + seg2W;
   let tx = W/2 - totalW/2;
-  const ty = 112;
+  const ty = sv(112,66);
   ctx.textAlign='left'; ctx.textBaseline='middle';
   ctx.lineJoin='round'; ctx.lineWidth = fs*0.22; ctx.strokeStyle='#FFFFFF';
   const strokeSeg = txt => {
@@ -401,19 +447,21 @@ function draw(){
 
   /* タイトル両脇の大きめ季節絵文字(文字に被らない位置に置く) */
   const t0 = W/2 - totalW/2;
+  const emojiGap = sv(84,44);
   ctx.textAlign='center'; ctx.textBaseline='middle';
-  ctx.font = '92px ' + FF;
-  ctx.fillText(t.emoji[0], Math.max(64, t0 - 84), ty - 10);
-  ctx.fillText(t.emoji[1] || t.emoji[0], Math.min(1016, t0 + totalW + 84), ty - 10);
+  ctx.font = sv(92,50) + 'px ' + FF;
+  ctx.fillText(t.emoji[0], Math.max(64, t0 - emojiGap), ty - 10);
+  ctx.fillText(t.emoji[1] || t.emoji[0], Math.min(1016, t0 + totalW + emojiGap), ty - 10);
 
   /* タイトル下の波線 */
-  ctx.strokeStyle = t.main; ctx.lineWidth = 9; ctx.lineCap='round';
+  ctx.strokeStyle = t.main; ctx.lineWidth = sv(9,5); ctx.lineCap='round';
   ctx.beginPath();
+  const wAmp = sv(14,8);
   const wy = ty + fs*0.75, wx0 = W/2 - Math.min(totalW/2+30, 420);
   const wx1 = W - wx0, wl = wx1 - wx0, seg = wl/8;
   ctx.moveTo(wx0, wy);
   for (let i=0;i<8;i++)
-    ctx.quadraticCurveTo(wx0+seg*(i+0.5), wy + (i%2? -14:14), wx0+seg*(i+1), wy);
+    ctx.quadraticCurveTo(wx0+seg*(i+0.5), wy + (i%2? -wAmp:wAmp), wx0+seg*(i+1), wy);
   ctx.stroke();
 
   /* カレンダーカード */
@@ -423,7 +471,7 @@ function draw(){
   ctx.fillStyle='#FFFFFF'; ctx.fill();
   ctx.restore();
 
-  const cellW = card.w/7, headH = 100;
+  const cellW = card.w/7, headH = sv(100,56);
   const rows = Math.ceil((firstDow() + daysInMonth())/7);
   const rowH = (calH - headH - 22)/rows;
 
@@ -434,7 +482,7 @@ function draw(){
     ctx.fillStyle = WD_COLORS[i];
     ctx.fillRect(card.x + cellW*i, card.y, cellW+1, headH);
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 54px ' + FF;
+    ctx.font = 'bold ' + sv(54,32) + 'px ' + FF;
     ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.fillText(w, card.x + cellW*(i+0.5), card.y + headH/2 + 2);
   });
@@ -446,9 +494,10 @@ function draw(){
   }
   ctx.restore();
 
-  /* 日付 */
-  const dateFs = rows >= 6 ? 74 : 82;
-  const offFs  = rows >= 6 ? 38 : 44;
+  /* 日付(行の高さから逆算してサイズを揃える) */
+  const dateFs = Math.max(26, Math.round(rowH*0.34));
+  const offFs  = Math.max(15, Math.round(rowH*0.19));
+  const offGap = sv(14,6);
   for (let d=1; d<=daysInMonth(); d++){
     const idx = firstDow() + d - 1;
     const col = idx%7, row = Math.floor(idx/7);
@@ -462,7 +511,7 @@ function draw(){
     if (isOff){
       ctx.font = 'bold ' + offFs + 'px ' + FF;
       ctx.fillStyle = t.main;
-      ctx.fillText('お休み', cx, cyBase + rowH*0.42 + dateFs*0.92 + 14);
+      ctx.fillText('お休み', cx, cyBase + rowH*0.42 + dateFs*0.92 + offGap);
     }
   }
 
@@ -475,21 +524,22 @@ function draw(){
   ctx.setLineDash([]);
   ctx.restore();
 
-  const timeFs = 86, rh = 96;
+  const timeFs = sv(86,50), rh = sv(96,58);
   ctx.font = 'bold ' + timeFs + 'px ' + FF;
   const timeW1 = ctx.measureText(OPEN_TIME).width;
   const timeW2 = ctx.measureText(CLOSE_TIME).width;
-  const rw = 181, hgap = 15, groupGap = 47;
+  const rw = sv(181,108), hgap = sv(15,9), groupGap = sv(47,28);
+  const dashGap = sv(30,16);
   const total = rw+hgap+timeW1 + groupGap + rw+hgap+timeW2;
   let gx = W/2 - total/2;
-  const ry = bandTop + (HOURS_H - rh - 30)/2;
+  const ry = bandTop + (HOURS_H - rh - dashGap)/2;
 
   ribbon(ctx, gx, ry, rw, rh, t.main, 'open');
   ctx.font = 'bold ' + timeFs + 'px ' + FF; ctx.fillStyle = '#2E2A2C';
   ctx.textAlign='left'; ctx.textBaseline='middle';
   ctx.fillText(OPEN_TIME, gx+rw+hgap, ry+rh/2+4);
   ctx.strokeStyle = t.main; ctx.lineWidth=8; ctx.setLineDash([20,16]); ctx.lineCap='round';
-  ctx.beginPath(); ctx.moveTo(gx, ry+rh+30); ctx.lineTo(gx+rw+hgap+timeW1, ry+rh+30); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(gx, ry+rh+dashGap); ctx.lineTo(gx+rw+hgap+timeW1, ry+rh+dashGap); ctx.stroke();
   ctx.setLineDash([]);
 
   gx += rw+hgap+timeW1+groupGap;
@@ -498,12 +548,12 @@ function draw(){
   ctx.textAlign='left';
   ctx.fillText(CLOSE_TIME, gx+rw+hgap, ry+rh/2+4);
   ctx.strokeStyle = t.accent; ctx.lineWidth=8; ctx.setLineDash([20,16]);
-  ctx.beginPath(); ctx.moveTo(gx, ry+rh+30); ctx.lineTo(gx+rw+hgap+timeW2, ry+rh+30); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(gx, ry+rh+dashGap); ctx.lineTo(gx+rw+hgap+timeW2, ry+rh+dashGap); ctx.stroke();
   ctx.setLineDash([]);
 }
 
 /* ================= 保存・共有 ================= */
-const fname = () => 'oyasumi_' + Y + '-' + String(M).padStart(2,'0') + '.png';
+const fname = () => 'oyasumi_' + Y + '-' + String(M).padStart(2,'0') + '_' + SIZES[sizeKey].suffix + '.png';
 
 $('saveBtn').onclick = () => {
   draw();
